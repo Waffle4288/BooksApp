@@ -64,6 +64,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         case "sample": narrator.sample(b)
         case "state": out = narrator.state()
         case "copy": UIPasteboard.general.string = str("t")
+        case "browse":
+            if let u = URL(string: str("u")), ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
+                let v = BrowserViewController(url: u) { [weak self] n, d in self?.receive(name: n, data: d) }
+                present(UINavigationController(rootViewController: v), animated: true)
+            }
         case "awake": UIApplication.shared.isIdleTimerDisabled = yes("on")
         case "chrome":
             dark = yes("dark")

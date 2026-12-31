@@ -4,7 +4,7 @@ import UIKit
 
 /// Reads a book aloud. It owns the whole sentence list, so playback carries on with the screen locked.
 final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
-    struct Chapter { let title: String; let text: [String]; let dialogue: [Bool]; let words: [Int] }
+    struct Chapter { let title: String; let text: [String]; let dialogue: [Bool]; let words: [Int]; let ends: [Bool] }
 
     var onChange: (() -> Void)?
     private(set) var id = "", c = 0, s = 0, on = false, endOfChapter = false
@@ -21,16 +21,31 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private var loaded = ""
+    // Natural voices: sentences are made ahead of time and queued on their own player.
+    private let voicePlayer = AVAudioPlayerNode(), stretch = AVAudioUnitTimePitch()
+    private let voiceFormat = AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1)!
+    private var run = 0, maker: Task<Void, Never>?, queued = 0.0, broken = false
+    private(set) var preparing = false
+    private var neural: Bool { voice.hasPrefix(NeuralVoice.prefix) && NeuralVoice.installed && !broken }
 
     override init() {
         super.init()
         synth.delegate = self
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.attach(voicePlayer)
+        engine.attach(stretch)
+        engine.connect(voicePlayer, to: stretch, format: voiceFormat)
+        engine.connect(stretch, to: engine.mainMixerNode, format: voiceFormat)
         let n = NotificationCenter.default
         n.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         n.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
-        n.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.loaded = ""; self?.ambience() }
+        n.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.loaded = ""
+            if self.on, self.neural { self.speak() }
+            self.ambience()
+        }
         let r = MPRemoteCommandCenter.shared()
         r.playCommand.addTarget { [weak self] _ in self?.play(); return .success }
         r.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
@@ -58,7 +73,9 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         ch = (m["ch"] as? [[String: Any]] ?? []).map {
             let x = $0["x"] as? [String] ?? []
             let d = $0["d"] as? [Int] ?? []
-            return Chapter(title: $0["t"] as? String ?? "", text: x, dialogue: x.indices.map { d.indices.contains($0) && d[$0] == 1 }, words: x.map { $0.split(separator: " ").count })
+            let e = $0["e"] as? [Int] ?? []
+            return Chapter(title: $0["t"] as? String ?? "", text: x, dialogue: x.indices.map { d.indices.contains($0) && d[$0] == 1 }, words: x.map { $0.split(separator: " ").count },
+                           ends: x.indices.map { e.indices.contains($0) && e[$0] == 1 })
         }
         c = 0; s = 0
     }
@@ -67,6 +84,8 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         rate = num("rate", rate); pitch = num("pitch", pitch); pitch2 = num("pitch2", pitch2); ambV = num("ambV", ambV)
         voice = m["voice"] as? String ?? voice; voice2 = m["voice2"] as? String ?? voice2; amb = m["amb"] as? String ?? amb
         dialogue = (m["dlg"] as? NSNumber)?.boolValue ?? dialogue
+        stretch.rate = Float(rate)
+        stretch.pitch = Float(1200 * log2(max(0.5, min(2, pitch))))
         ambience()
     }
     func seek(_ nc: Int, _ ns: Int, _ go: Bool) {
@@ -80,7 +99,7 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         let a = AVAudioSession.sharedInstance()
         try? a.setCategory(.playback, mode: .spokenAudio)
         try? a.setActive(true)
-        on = true
+        on = true; broken = false
         speak(); ambience(); changed()
     }
     func pause() { let was = on; halt(); ambience(); if was || !ch.isEmpty { changed() } }
@@ -109,6 +128,23 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setActive(true)
         synth.stopSpeaking(at: .immediate)
         cur = nil
+        if neural {
+            let id = cancelNeural(), v = voice
+            preparing = true; onChange?()
+            maker = Task { [weak self] in
+                let x = try? await NeuralVoice.speak("Chapter one. It was a cold night, and the campfires burned low.", voice: v)
+                await MainActor.run {
+                    guard let self, id == self.run else { return }
+                    self.preparing = false; self.onChange?()
+                    guard let x, let b = self.buffer(x, pause: 0.2), self.startEngine() else { return }
+                    self.voicePlayer.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { _ in
+                        DispatchQueue.main.async { if id == self.run, !self.on { self.ambience() } }
+                    }
+                    self.voicePlayer.play()
+                }
+            }
+            return
+        }
         synth.speak(utterance("Chapter one. It was a cold night, and the campfires burned low.", false))
     }
     /// Current place, plus the seconds listened since the last call.
@@ -116,7 +152,7 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         tally()
         let x = sec
         sec = 0
-        return ["id": id, "c": c, "s": s, "on": on, "sec": x, "end": endOfChapter, "slp": sleepAt != nil]
+        return ["id": id, "c": c, "s": s, "on": on, "sec": x, "end": endOfChapter, "slp": sleepAt != nil, "prep": preparing]
     }
 
     // MARK: speaking
@@ -126,25 +162,29 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         u.pitchMultiplier = Float(max(0.5, min(2, alt ? pitch2 : pitch)))
         let want = alt && !voice2.isEmpty ? voice2 : voice
         u.voice = AVSpeechSynthesisVoice(identifier: want) ?? Narrator.best
+        u.postUtteranceDelay = 0.08
         return u
     }
     static let english: [AVSpeechSynthesisVoice] = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
         .sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
     static var best: AVSpeechSynthesisVoice? { english.first { $0.language == "en-US" && $0.quality != .default } ?? AVSpeechSynthesisVoice(language: "en-US") }
     static func voices() -> [[String: String]] {
-        english.map { v in
+        NeuralVoice.list() + english.map { v in
             let q = v.quality == .premium ? ", Premium" : v.quality == .enhanced ? ", Enhanced" : ""
             return ["name": v.identifier, "lang": v.language, "label": "\(v.name) (\(v.language.suffix(2))\(q))"]
         }
     }
     private func speak() {
         cur = nil
+        cancelNeural()
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         guard on, ch.indices.contains(c) else { return }
         // Skip separators such as "* * *", which have nothing to say.
         while on, s < ch[c].text.count, ch[c].text[s].rangeOfCharacter(from: .alphanumerics) == nil { step() }
         guard on, s < ch[c].text.count else { return }
+        if neural { return speakNeural() }
         let u = utterance(ch[c].text[s], ch[c].dialogue[s])
+        if ch[c].ends[s] { u.postUtteranceDelay = 0.35 }
         cur = u
         started = started ?? Date()
         synth.speak(u)
@@ -167,7 +207,7 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
             self.changed()
         }
     }
-    private func halt() { tally(); on = false; started = nil; cur = nil; synth.stopSpeaking(at: .immediate) }
+    private func halt() { tally(); on = false; started = nil; cur = nil; cancelNeural(); synth.stopSpeaking(at: .immediate) }
     private func tally() { if let b = started { sec += Date().timeIntervalSince(b); started = on ? Date() : nil } }
 
     private func changed() {
@@ -197,13 +237,96 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         DispatchQueue.main.async { if self.on { self.pause() } }
     }
 
+    // MARK: natural voices
+    @discardableResult private func cancelNeural() -> Int {
+        run += 1
+        maker?.cancel(); maker = nil
+        queued = 0; preparing = false
+        if engine.isRunning { voicePlayer.stop() }
+        return run
+    }
+    private func startEngine() -> Bool {
+        if !engine.isRunning { do { try engine.start() } catch { return false } }
+        return true
+    }
+    private func buffer(_ x: [Float], pause: Double) -> AVAudioPCMBuffer? {
+        // Trim the model's own silence, then add an even pause.
+        let loud: Float = 0.004
+        guard let a = x.firstIndex(where: { abs($0) > loud }), let z = x.lastIndex(where: { abs($0) > loud }) else { return nil }
+        let from = max(0, a - 960), to = min(x.count, z + 1920), n = to - from + Int(pause * 24000)
+        guard let b = AVAudioPCMBuffer(pcmFormat: voiceFormat, frameCapacity: AVAudioFrameCount(n)), let p = b.floatChannelData?[0] else { return nil }
+        b.frameLength = AVAudioFrameCount(n)
+        for i in 0..<n { p[i] = from + i < to ? x[from + i] : 0 }
+        return b
+    }
+    /// Makes sentences from the current one onward, staying up to a minute ahead of what is playing.
+    private func speakNeural() {
+        let id = run, book = ch, main = voice, alt = dialogue ? otherVoice() : voice
+        var i = c, j = s, first = true
+        started = started ?? Date()
+        preparing = true
+        maker = Task { [weak self] in
+            while !Task.isCancelled, i < book.count {
+                if j >= book[i].text.count { i += 1; j = 0; continue }
+                let t = book[i].text[j]
+                if t.rangeOfCharacter(from: .alphanumerics) == nil { j += 1; continue }
+                let last = j == book[i].text.count - 1
+                let pause = last ? 1.0 : book[i].ends[j] ? 0.5 : 0.16
+                do {
+                    let x = try await NeuralVoice.speak(t.trimmingCharacters(in: .whitespacesAndNewlines), voice: book[i].dialogue[j] ? alt : main)
+                    let go = first
+                    let ok = await MainActor.run { () -> Bool in
+                        guard let self, id == self.run else { return false }
+                        self.enqueue(x, pause, id, go)
+                        return true
+                    }
+                    if !ok { return }
+                    first = false
+                } catch {
+                    if Task.isCancelled { return }
+                    // The natural voice could not run: carry on from here with the built-in voice.
+                    await MainActor.run {
+                        guard let self, id == self.run else { return }
+                        self.broken = true
+                        if self.on { self.speak(); self.ambience(); self.changed() }
+                    }
+                    return
+                }
+                j += 1
+                while !Task.isCancelled, await MainActor.run(body: { (self?.queued ?? 0) > 60 }) { try? await Task.sleep(nanoseconds: 300_000_000) }
+            }
+        }
+    }
+    private func otherVoice() -> String {
+        if voice2.hasPrefix(NeuralVoice.prefix) { return voice2 }
+        let n = NeuralVoice.names().map { NeuralVoice.prefix + $0 }
+        return n.first { $0 != voice && $0.hasSuffix(voice.hasSuffix("Zoey") ? "Easton" : "Zoey") } ?? voice
+    }
+    private func enqueue(_ x: [Float], _ pause: Double, _ id: Int, _ first: Bool) {
+        guard startEngine() else { return }
+        guard let b = buffer(x, pause: pause) ?? buffer([0.01, 0.01], pause: 0.1) else { return }
+        let len = Double(b.frameLength) / 24000
+        queued += len
+        voicePlayer.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, id == self.run, self.on else { return }
+                self.queued -= len
+                self.step()
+                while self.on, self.s < self.ch[self.c].text.count, self.ch[self.c].text[self.s].rangeOfCharacter(from: .alphanumerics) == nil { self.step() }
+                self.changed()
+            }
+        }
+        if first { voicePlayer.play(); preparing = false; changed() }
+    }
+
     // MARK: background sound
     private func ambience() {
-        guard on, amb != "Off" else { if engine.isRunning { player.stop(); engine.stop() }; loaded = ""; return }
-        player.volume = Float(ambV / 100 * 0.6)
-        if loaded == amb, engine.isRunning { return }
+        guard on, amb != "Off" || neural else { if engine.isRunning { player.stop(); voicePlayer.stop(); engine.stop() }; loaded = ""; return }
+        guard startEngine() else { return }
+        guard amb != "Off" else { player.stop(); loaded = ""; return }
+        player.volume = Float(ambV / 100 * (neural ? 0.35 : 0.6))
+        if loaded == amb { return }
         player.stop()
-        if !engine.isRunning { do { try engine.start() } catch { return } }
         player.scheduleBuffer(noise(amb), at: nil, options: .loops)
         player.play()
         loaded = amb

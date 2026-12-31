@@ -30,11 +30,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         ready = false
         func raw(_ k: String) -> String { Store.read("kv", k).flatMap { d in (try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)) == nil ? nil : String(data: d, encoding: .utf8) } ?? "null" }
         let v = (try? JSONSerialization.data(withJSONObject: Narrator.voices())).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        let js = "window.__KV={set:\(raw("set")),lib:\(raw("lib")),log:\(raw("log")),tip:\(raw("tip")),resume:\(raw("resume")),voices:\(v)};"
+        let js = "window.__KV={set:\(raw("set")),lib:\(raw("lib")),log:\(raw("log")),tip:\(raw("tip")),resume:\(raw("resume")),voices:\(v),nat:\(NeuralVoice.supported ? NeuralVoice.installed ? 2 : 1 : 0)};"
         let u = web.configuration.userContentController
         u.removeAllUserScripts()
         u.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.load(URLRequest(url: URL(string: "books://app/index.html")!))
+    }
+
+    private var lastPercent = -1
+    private func report(_ p: Int) {
+        guard p != lastPercent else { return }
+        lastPercent = p
+        web.evaluateJavaScript("natP(\(p));0", completionHandler: nil)
     }
 
     /// A book opened from Files or another app's share menu.
@@ -62,6 +69,22 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         case "stop": narrator.stop()
         case "sleep": narrator.setSleep(num("min"), yes("end"))
         case "sample": narrator.sample(b)
+        case "natGet":
+            Task { [weak self] in
+                do {
+                    let post: @Sendable (Int) -> Void = { p in DispatchQueue.main.async { self?.report(p) } }
+                    try await NeuralVoice.download { post(Int($0 * 100)) }
+                    await MainActor.run {
+                        let v = (try? JSONSerialization.data(withJSONObject: Narrator.voices())).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+                        self?.web.evaluateJavaScript("natDone(\(v));0", completionHandler: nil)
+                    }
+                } catch {
+                    await MainActor.run { self?.web.evaluateJavaScript("natDone(null);0", completionHandler: nil) }
+                }
+            }
+        case "natDel":
+            narrator.pause()
+            NeuralVoice.remove()
         case "state": out = narrator.state()
         case "copy": UIPasteboard.general.string = str("t")
         case "browse":

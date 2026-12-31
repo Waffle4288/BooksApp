@@ -2,7 +2,11 @@ name: BooksApp
 options:
   bundleIdPrefix: com.robertp
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.8
 targets:
   BooksApp:
     type: application
@@ -12,12 +16,14 @@ targets:
       - path: www
         type: folder
         buildPhase: resources
+    dependencies:
+      - package: FluidAudio
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: Books
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "3"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

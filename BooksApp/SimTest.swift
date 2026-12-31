@@ -1,4 +1,5 @@
 import WebKit
+import AVFoundation
 enum SimTest {
     static func run(_ w: WKWebView) {
         let js = """
@@ -15,9 +16,42 @@ enum SimTest {
         C('#rd [data-a=toc]');await W(600);L.push('toc: '+q('#sheet').innerText.slice(0,160).replace(/\\n/g,'/'));
         return L.join('\\n')
         """
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         w.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { r in
-            let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("result.txt")
-            try? "\(r)".replacingOccurrences(of: "\\n", with: "\n").write(to: d, atomically: true, encoding: .utf8)
+            var log = "\(r)".replacingOccurrences(of: "\\n", with: "\n")
+            Task {
+                do {
+                    let t0 = Date()
+                    try await NeuralVoice.download { _ in }
+                    let e = FileManager.default.enumerator(at: NeuralVoice.root, includingPropertiesForKeys: [.fileSizeKey])
+                    var size = 0
+                    while let u = e?.nextObject() as? URL { size += (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+                    log += "\nNAT downloaded in \(Date().timeIntervalSince(t0))s, \(size / 1_000_000) MB, voices \(NeuralVoice.names())"
+                    let text = "The cold passed reluctantly from the earth, and the retiring fogs revealed an army stretched out on the hills, resting. As the landscape changed from brown to green, the army awakened, and began to tremble with eagerness at the noise of rumors."
+                    for v in NeuralVoice.names().filter({ $0.hasPrefix("en_") }).prefix(40) {
+                        let t = Date(), x = try await NeuralVoice.speak(text, voice: NeuralVoice.prefix + v)
+                        let n = Double(x.count) / 24000
+                        log += "\n  \(v): \(String(format: "%.1f", n))s audio in \(String(format: "%.1f", Date().timeIntervalSince(t)))s peak \(x.map(abs).max() ?? 0)"
+                        let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
+                        let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(x.count))!
+                        b.frameLength = AVAudioFrameCount(x.count)
+                        for i in x.indices { b.floatChannelData![0][i] = x[i] }
+                        try AVAudioFile(forWriting: docs.appendingPathComponent("\(v).wav"), settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16], commonFormat: .pcmFormatFloat32, interleaved: false).write(from: b)
+                    }
+                } catch { log += "\nNAT ERROR \(error)" }
+                let js2 = """
+                const W=ms=>new Promise(r=>setTimeout(r,ms)),q=s=>document.querySelector(s);let o='';
+                q('#sheet').click();q('[data-a=closeR]')?.click();await W(500);natDone(v);await W(500);q('#toast').textContent;
+                const m=q('#mini .g');o+='voice '+(window.__KV.voices[0]||{}).label;const a=q('#prg').value;await W(3000);const b=q('#prg').value;await W(20000);
+                const st=await webkit.messageHandlers.n.postMessage({op:'state'});return o+' | '+a+' -> '+b+' -> '+q('#prg').value+' | '+JSON.stringify(st)
+                """
+                await MainActor.run {
+                    w.callAsyncJavaScript(js2, arguments: ["v": Narrator.voices()], in: nil, in: .page) { r in
+                        log += "\nNAT play: \(r)"
+                        try? log.write(to: docs.appendingPathComponent("result.txt"), atomically: true, encoding: .utf8)
+                    }
+                }
+            }
         }
     }
 }

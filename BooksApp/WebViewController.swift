@@ -72,6 +72,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
             ready = true
             waiting.forEach(openInPage)
             waiting = []
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { SimTest.run(self.web) }
         default: return reply(nil, "unknown")
         }
         reply(out, nil)

@@ -1,0 +1,14 @@
+success(voices 62 kv set,lib,log,tip,resume,voices,nat
+bundled: The Red Badge of Courage added
+gut: 25 books, imgs 11 | /Pride and Prejudice/Jane Austen/Add//Alice's Adventures in 
+  get: Pride and Prejudice added
+search: /Subjects//Bookshelves//Uncle Tom's Cabin/Harriet Beecher Stowe/Add//The Papers and Writin
+listen: 0 -> 14 | PREFACE. 
+reader: 548 chars, highlighted 1, 0%  ·  0 pages left in chapter top 75px
+toc: Contents///Opening//PRIDE. and PREJUDICE//PREFACE.//List of Illustrations.//List of Illustrations. (2)//Chapter I.//I hope Mr. Bingley will like it. CHAPTER II.)
+BUNDLED /Users/runner/Library/Developer/CoreSimulator/Devices/DA06DE67-9433-47C5-A674-C5A8905E0123/data/Containers/Bundle/Application/BE9DDE82-6632-4414-9805-271A435E0C70/BooksApp.app/voices size:
+NAT downloaded in 0.015635967254638672s, 156 MB, voices ["en_us_Delia", "en_us_Easton", "en_us_Everly", "en_us_Hadley", "en_us_Harper", "en_us_Juniper", "en_us_Micah", "en_us_Miles", "en_us_Preston", "en_us_Russell", "en_us_Trevor", "en_us_Zoey", "en_gb_Alfie", "en_gb_Bryony", "en_gb_Edwin", "en_gb_Elodie-Rose", "en_gb_Freya", "en_gb_Hugh", "en_gb_Imogen", "en_gb_Lottie", "en_gb_Maeve", "en_gb_Pippa", "en_gb_Spencer", "en_gb_Teddy", "en_gb_Toby", "characters_Azgorath", "characters_Captain Silas Blackwater", "characters_Fairy Godmother", "characters_Fennick the Young Elf", "characters_Grub the Ogre", "characters_Master Aldric", "characters_Morwenna of the Deep", "characters_Old Mortlake", "characters_Sir Bramwell", "characters_The Snow Queen", "characters_The Thing Under the Stairs", "characters_Vyrmathrax the Ancient"]
+  en_us_Easton: 12.8s audio in 8.6s peak 0.5135764
+  en_gb_Hugh: 14.3s audio in 8.2s peak 0.6615881
+  characters_Captain Silas Blackwater: 15.4s audio in 8.3s peak 0.6823098
+NAT play: success(default 0 nat 3 sel nat:en_us_Easton getrow false voice Delia (natural, US) | 37 -> 39 -> 60 | {"s":60,"id":"g1342","on":true,"c":0,"end":false,"prep":false,"slp":false,"sec":0.43864905834198})

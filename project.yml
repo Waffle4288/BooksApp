@@ -1,0 +1,46 @@
+name: BooksApp
+options:
+  bundleIdPrefix: com.robertp
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  BooksApp:
+    type: application
+    platform: iOS
+    sources:
+      - BooksApp
+      - path: www
+        type: folder
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Books
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [audio]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Lets you add a book library on your own network as a source.
+        NSCameraUsageDescription: Lets you take a photo to use as a background or cover.
+        NSMicrophoneUsageDescription: Books does not record audio.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Book
+            LSHandlerRank: Alternate
+            CFBundleTypeRole: Viewer
+            LSItemContentTypes: [org.idpf.epub-container, com.adobe.pdf, public.plain-text, public.html]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.robertp.booksapp
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO

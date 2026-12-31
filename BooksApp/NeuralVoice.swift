@@ -2,18 +2,24 @@ import Foundation
 import FluidAudio
 
 /// AI narrators that run on the phone: Gradium's Phonon model through FluidAudio (both Apache-2.0).
-/// The model is downloaded once and kept with the books.
+/// The model ships inside the app; a build without it can download it instead.
 enum NeuralVoice {
     static let prefix = "nat:"
     static let root = Store.root.appendingPathComponent("voices", isDirectory: true)
     static var supported: Bool { if #available(iOS 18, *) { return true } else { return false } }
 
+    /// The voice pack inside the app, if this build has one.
+    static let bundled: URL? = {
+        let u = Bundle.main.bundleURL.appendingPathComponent("voices", isDirectory: true)
+        return FileManager.default.fileExists(atPath: u.appendingPathComponent("arch.json").path) ? u : nil
+    }()
     private static var pack: URL? {
+        if let bundled { return bundled }
         let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
         while let u = e?.nextObject() as? URL { if u.lastPathComponent == "phonon-31m-en" { return u } }
         return nil
     }
-    static var installed: Bool { supported && FileManager.default.fileExists(atPath: root.appendingPathComponent("ready").path) && pack != nil }
+    static var installed: Bool { supported && (bundled != nil || FileManager.default.fileExists(atPath: root.appendingPathComponent("ready").path) && pack != nil) }
 
     static func names() -> [String] {
         guard installed, let p = pack else { return [] }
@@ -64,7 +70,9 @@ enum NeuralVoice {
     static func speak(_ text: String, voice: String) async throws -> [Float] {
         guard #available(iOS 18, *) else { throw CocoaError(.featureUnsupported) }
         let m = manager()
-        if await !m.isInitialized { try await m.initialize(directory: root) }
+        if await !m.isInitialized {
+            if let bundled { try await m.load(from: bundled) } else { try await m.initialize(directory: root) }
+        }
         return try await m.synthesizeSamples(text: text, voice: String(voice.dropFirst(prefix.count)))
     }
 }

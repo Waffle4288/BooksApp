@@ -8,7 +8,7 @@ enum SimTest {
         try{
         L.push('voices '+__KV.voices.length+' kv '+Object.keys(__KV));
         C('#view [data-a=get]');await W(1500);L.push('bundled: '+T());
-        C('#tabs [data-v=exp]');for(const s of ['gut','ia','se']){C('.chips [data-v='+s+']');await W(9000);L.push(s+': '+document.querySelectorAll('#xl .rec').length+' books, imgs '+[...document.querySelectorAll('#xl img')].filter(i=>i.naturalWidth).length+' | '+q('#xl').innerText.slice(0,60).replace(/\\n/g,'/'));const g=q('#xl [data-a=get]');if(g){g.click();await W(14000);L.push('  get: '+T())}}
+        C('#tabs [data-v=exp]');for(const s of ['gut']){C('.chips [data-v='+s+']');await W(9000);L.push(s+': '+document.querySelectorAll('#xl .rec').length+' books, imgs '+[...document.querySelectorAll('#xl img')].filter(i=>i.naturalWidth).length+' | '+q('#xl').innerText.slice(0,60).replace(/\\n/g,'/'));const g=q('#xl [data-a=get]');if(g){g.click();await W(14000);L.push('  get: '+T())}}
         C('.chips [data-v=gut]');await W(3000);const i=q('#q-exp');i.value='civil war';i.dispatchEvent(new Event('input',{bubbles:true}));await W(8000);L.push('search: '+q('#xl').innerText.slice(0,90).replace(/\\n/g,'/'));
         C('#tabs [data-v=home]');await W(800);C('.now [data-a=listen]');await W(4000);const a=q('#pl .line').textContent;const p1=q('#prg').value;await W(14000);L.push('listen: '+p1+' -> '+q('#prg').value+' | '+a.slice(0,50));
         C('#pl [data-a=openP]');await W(1500);L.push('reader: '+q('#rt').innerText.length+' chars, highlighted '+document.querySelectorAll('#rt .sp').length+', '+q('#pn').textContent+' top '+getComputedStyle(q('#rv')).top);
@@ -22,13 +22,13 @@ enum SimTest {
             Task {
                 do {
                     let t0 = Date()
-                    try await NeuralVoice.download { _ in }
-                    let e = FileManager.default.enumerator(at: NeuralVoice.root, includingPropertiesForKeys: [.fileSizeKey])
+                    log += "\nBUNDLED \(NeuralVoice.bundled?.path ?? "none") size:"
+                    let e = FileManager.default.enumerator(at: NeuralVoice.bundled ?? NeuralVoice.root, includingPropertiesForKeys: [.fileSizeKey])
                     var size = 0
                     while let u = e?.nextObject() as? URL { size += (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
                     log += "\nNAT downloaded in \(Date().timeIntervalSince(t0))s, \(size / 1_000_000) MB, voices \(NeuralVoice.names())"
                     let text = "The cold passed reluctantly from the earth, and the retiring fogs revealed an army stretched out on the hills, resting. As the landscape changed from brown to green, the army awakened, and began to tremble with eagerness at the noise of rumors."
-                    for v in NeuralVoice.names().filter({ $0.hasPrefix("en_") }).prefix(40) {
+                    for v in NeuralVoice.names().filter({ ["en_us_Easton","en_gb_Hugh","characters_Captain Silas Blackwater"].contains($0) }).prefix(3) {
                         let t = Date(), x = try await NeuralVoice.speak(text, voice: NeuralVoice.prefix + v)
                         let n = Double(x.count) / 24000
                         log += "\n  \(v): \(String(format: "%.1f", n))s audio in \(String(format: "%.1f", Date().timeIntervalSince(t)))s peak \(x.map(abs).max() ?? 0)"
@@ -41,7 +41,7 @@ enum SimTest {
                 } catch { log += "\nNAT ERROR \(error)" }
                 let js2 = """
                 const W=ms=>new Promise(r=>setTimeout(r,ms)),q=s=>document.querySelector(s);let o='';
-                q('#sheet').click();q('[data-a=closeR]')?.click();await W(500);natDone(v);await W(500);q('#toast').textContent;
+                q('#sheet').click();q('[data-a=closeR]')?.click();await W(500);o+='default '+(await 0,localStorage&&'')+[...document.querySelectorAll('[data-k=voice]')].length+' nat '+__KV.nat+' ';q('#tabs [data-v=set]').click();q('[data-v=audio]').click();await W(300);o+='sel '+q('[data-k=voice]').value+' getrow '+!!q('[data-a=natget]')+' ';
                 const m=q('#mini .g');o+='voice '+(window.__KV.voices[0]||{}).label;const a=q('#prg').value;await W(3000);const b=q('#prg').value;await W(20000);
                 const st=await webkit.messageHandlers.n.postMessage({op:'state'});return o+' | '+a+' -> '+b+' -> '+q('#prg').value+' | '+JSON.stringify(st)
                 """

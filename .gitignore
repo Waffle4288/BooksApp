@@ -3,3 +3,4 @@ build/
 Info.plist
 Payload/
 *.ipa
+voices/

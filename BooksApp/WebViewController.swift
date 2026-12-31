@@ -10,6 +10,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // Version 1.2 downloaded the voices; they are part of the app now, so free that space.
+        if NeuralVoice.bundled != nil { NeuralVoice.remove() }
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(files, forURLScheme: "books")
         c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "n")
@@ -30,7 +32,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         ready = false
         func raw(_ k: String) -> String { Store.read("kv", k).flatMap { d in (try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)) == nil ? nil : String(data: d, encoding: .utf8) } ?? "null" }
         let v = (try? JSONSerialization.data(withJSONObject: Narrator.voices())).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        let js = "window.__KV={set:\(raw("set")),lib:\(raw("lib")),log:\(raw("log")),tip:\(raw("tip")),resume:\(raw("resume")),voices:\(v),nat:\(NeuralVoice.supported ? NeuralVoice.installed ? 2 : 1 : 0)};"
+        let js = "window.__KV={set:\(raw("set")),lib:\(raw("lib")),log:\(raw("log")),tip:\(raw("tip")),resume:\(raw("resume")),voices:\(v),nat:\(NeuralVoice.supported ? NeuralVoice.bundled != nil ? 3 : NeuralVoice.installed ? 2 : 1 : 0)};"
         let u = web.configuration.userContentController
         u.removeAllUserScripts()
         u.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))

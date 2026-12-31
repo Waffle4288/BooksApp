@@ -16,14 +16,17 @@ targets:
       - path: www
         type: folder
         buildPhase: resources
+      - path: voices
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: FluidAudio
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: Books
-        CFBundleShortVersionString: "1.2"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.3"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

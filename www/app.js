@@ -277,7 +277,7 @@ const clk=()=>$('#clk').textContent=new Date().toLocaleTimeString([],{hour:'nume
 if(S.shuffle&&S.bgs.length)S.bgOn=S.bgs[Math.random()*S.bgs.length|0];
 addEventListener('resize',()=>{if(r)layout(r.b.pos?.s||0)});addEventListener('pagehide',()=>{save();if(!NAT)stopV()});document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(NAT){nat();if(tab=='home'&&!r)render(1)}});try{speechSynthesis.onvoiceschanged=()=>{if(tab=='set'&&page=='audio')render(1)}}catch{}
 document.addEventListener('error',ev=>{const t=ev.target;if(t.dataset?.t)t.outerHTML=`<svg viewBox="0 0 200 300" aria-hidden="true">${autoCover({title:t.dataset.t})}</svg>`},true);
-if(NAT){document.body.classList.add('native');document.addEventListener('focusout',()=>setTimeout(()=>scrollTo(0,0),60));
+if(NAT){document.body.classList.add('native');if(window.__KV.nat==3&&!S.nat13){S.nat13=1;if(!/^nat:/.test(S.voice))S.voice='nat:en_us_Easton';later()}document.addEventListener('focusout',()=>setTimeout(()=>scrollTo(0,0),60));
  (async()=>{const z=window.__KV.resume,b=z&&B(z.id);if(b&&z.t>b.last)try{const t=await text(b);if(t[z.c]){moveTo(b,t,z.c,z.s);render(1)}}catch{}const q=await N('state');logS(q?.sec);if(q?.on&&B(q.id))try{const b=B(q.id),t=await text(b);nid=b.id;P={b,t,c:q.c,s:q.s,on:true};drawP()}catch{}N('ready')})()}
 apply();render();document.fonts?.ready.then(()=>{if(r)layout(r.b.pos?.s||0)});
 }
